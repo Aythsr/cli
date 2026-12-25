@@ -1,0 +1,60 @@
+# AGENTS.md
+
+本文件面向在本仓库工作的 AI 编程助手，说明项目结构、常用命令与开发约定。
+
+## 项目简介
+
+`ap` 是 Aythsr 的个人 CLI 工具箱：Python 3.15+，用 `uv` 管理依赖与打包，Typer + Rich 构建命令行，
+boto3 提供 S3 兼容存储上传。当前一级命令：`info`、`s3`（子命令 `upload`）。
+
+## 常用命令
+
+```bash
+uv sync                              # 同步依赖（含 dev 组）
+uv run ap --help                     # 开发模式运行
+uv run ap s3 upload ./somefile       # 上传文件（需要 ~/.aythsr.config.yaml）
+uv run pytest                        # 运行测试
+uv run ruff check .                  # 静态检查（可加 ruff format 前先确认团队风格）
+uv tool install . --force            # 修改代码后刷新全局安装的 ap
+```
+
+- 测试若因临时目录报 `FileExistsError`，可用 `uv run pytest --basetemp="$(mktemp -d)"` 绕过。
+- 在受限环境（`ps` 不可用）里 `--show-completion` 自动探测 shell 会失败，可改用
+  `_TYPER_COMPLETE_TEST_DISABLE_SHELL_DETECTION=1 ap --show-completion zsh`。
+
+## 项目结构
+
+```text
+src/ap/
+├── __init__.py   # 版本号 __version__
+├── __main__.py   # python -m ap 入口
+├── cli.py        # Typer 应用、参数解析、输出格式、退出码
+├── config.py     # 读取/校验 ~/.aythsr.config.yaml（pydantic）
+└── s3.py         # boto3 客户端、file_hash、object_exists、upload_file
+tests/            # pytest 用例，全部使用 FakeClient/monkeypatch，禁止真实网络请求
+doc/              # 命令文档（doc/s3/readme.md、doc/completion.md）
+```
+
+## 开发约定
+
+- **配置**：默认 `~/.aythsr.config.yaml`，可用 `--config/-c` 或 `AYTHSR_CONFIG` 覆盖。
+  `s3` 段用 pydantic 严格校验（`extra="forbid"`），字段支持别名（见 `doc/s3/readme.md`）。
+  新增配置项时要同步更新 `config.py`、README/doc、测试。
+- **内容寻址**：`<hash>` 取文件内容 SHA-256 十六进制前 16 位（`s3.HASH_LENGTH`）；
+  对象键 `<base_path>/<hash>/<file_name>`，公共链接 `<public_path>/<hash>/<file_name>`
+  （文件名 URL 编码）+ `query_params`。
+- **重复上传**：上传前 `head_object` 检查，已存在默认跳过（`UploadResult.skipped=True`），
+  `--force/-f` 强制重传；404/403 视为不存在。
+- **输出契约**：成功汇总到 stdout：
+  `上传完成 N 项`，随后 `i. <文件名> <上传成功|已存在，跳过上传>，访问链接为：<url>`；
+  失败信息走 stderr；配置/参数错误退出码 2，上传失败退出码 1。
+- **文案**：面向用户的 CLI 提示、帮助、错误信息、文档用中文；代码标识符用英文。
+- **代码风格**：ruff `line-length = 100`、`target-version = "py315"`，规则 `E,F,I,UP,B`；
+  类型标注使用 `from __future__ import annotations` 与现代写法（`X | None`、`list[...]`）。
+- **文档**：根 `README.md` 只保留安装方式和一级命令简介；具体命令的配置与子命令说明放到
+  `doc/<命令>/readme.md`（如 `doc/s3/readme.md`）。改动 CLI 行为时同步更新对应文档。
+- **测试**：新增或修改行为需在 `tests/test_*.py` 补测试；S3 相关通过
+  `monkeypatch.setattr(s3_service, "build_client", ...)` 或 `upload_file(..., client=FakeClient())` 注入假客户端。
+- **Git**：提交信息使用 Conventional Commits（如 `feat(s3): ...`、`fix: ...`、`docs: ...`）；
+  `.workbuddy/` 为本地助手数据，已在 `.gitignore` 中忽略，不要提交。
+- **远端**：`origin` 为 `git@github.com:Aythsr/cli.git`，主分支 `main`。
