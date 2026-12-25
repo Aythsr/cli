@@ -1,9 +1,16 @@
+import re
+
 from typer.testing import CliRunner
 
 from ap import __version__
 from ap.cli import app
 
 runner = CliRunner()
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def strip_ansi(text: str) -> str:
+    return ANSI_RE.sub("", text)
 
 
 def test_version() -> None:
@@ -13,11 +20,12 @@ def test_version() -> None:
 
 
 def test_help_lists_completion_options() -> None:
-    # 固定终端宽度，避免 Rich 在窄终端下把选项名换行导致断言不稳定
+    # 固定终端宽度；CI 会强制上色，Rich 可能在连字符处插入 ANSI 转义，需先剥离
     result = runner.invoke(app, ["--help"], env={"COLUMNS": "160"})
     assert result.exit_code == 0
-    assert "--install-completion" in result.output
-    assert "--show-completion" in result.output
+    output = strip_ansi(result.output)
+    assert "--install-completion" in output
+    assert "--show-completion" in output
 
 
 def test_help_lists_first_level_commands() -> None:
