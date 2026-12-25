@@ -25,7 +25,7 @@ app = typer.Typer(
     name="aythsrcli",
     help="Aythsr's personal CLI toolbox.",
     no_args_is_help=True,
-    add_completion=False,
+    add_completion=True,
 )
 s3_app = typer.Typer(
     name="s3",
