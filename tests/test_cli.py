@@ -1,9 +1,60 @@
+import hashlib
+from pathlib import Path
+
+import pytest
+from botocore.exceptions import ClientError
 from typer.testing import CliRunner
 
 from aythsrcli import __version__
+from aythsrcli import s3 as s3_service
 from aythsrcli.cli import app
 
 runner = CliRunner()
+
+S3_CONFIG = """
+s3:
+  endpoint: https://s3.example.com
+  ak: test-ak
+  sk: test-sk
+  bucket: my-bucket
+  region: auto
+  force_path_style: true
+  base_path: uploads
+  public_path: https://cdn.example.com/uploads
+"""
+
+
+class FakeClient:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.calls: list[dict[str, str]] = []
+        self.error = error
+
+    def upload_file(
+        self,
+        Filename: str,  # noqa: N803 - mirrors boto3 signature
+        Bucket: str,  # noqa: N803
+        Key: str,  # noqa: N803
+        ExtraArgs: dict[str, str] | None = None,  # noqa: N803
+    ) -> None:
+        if self.error is not None:
+            raise self.error
+        self.calls.append({"filename": Filename, "bucket": Bucket, "key": Key})
+
+
+@pytest.fixture
+def config_file(tmp_path: Path) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(S3_CONFIG, encoding="utf-8")
+    return path
+
+
+def public_url(data: bytes, name: str) -> str:
+    digest = hashlib.sha256(data).hexdigest()
+    return f"https://cdn.example.com/uploads/{digest}/{name}"
+
+
+def invoke_upload(config_file: Path, *args: str):
+    return runner.invoke(app, ["--config", str(config_file), "s3", "upload", *args])
 
 
 def test_version() -> None:
@@ -17,3 +68,96 @@ def test_info() -> None:
     assert result.exit_code == 0
     assert "aythsrcli" in result.output
     assert "python:" in result.output
+
+
+def test_upload_prints_public_url(
+    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = tmp_path / "report.pdf"
+    data = b"pdf-bytes"
+    local.write_bytes(data)
+    client = FakeClient()
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+
+    result = invoke_upload(config_file, str(local))
+
+    assert result.exit_code == 0
+    assert result.stdout.strip() == public_url(data, "report.pdf")
+    assert client.calls == [
+        {
+            "filename": str(local),
+            "bucket": "my-bucket",
+            "key": f"uploads/{hashlib.sha256(data).hexdigest()}/report.pdf",
+        }
+    ]
+
+
+def test_upload_multiple_files_prints_one_url_per_line(
+    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "a.txt"
+    second = tmp_path / "b.txt"
+    first.write_bytes(b"aaa")
+    second.write_bytes(b"bbb")
+    client = FakeClient()
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+
+    result = invoke_upload(config_file, str(first), str(second))
+
+    assert result.exit_code == 0
+    assert result.stdout.strip().splitlines() == [
+        public_url(b"aaa", "a.txt"),
+        public_url(b"bbb", "b.txt"),
+    ]
+    assert len(client.calls) == 2
+
+
+def test_upload_missing_local_file(tmp_path: Path, config_file: Path) -> None:
+    result = invoke_upload(config_file, str(tmp_path / "nope.txt"))
+
+    assert result.exit_code == 1
+    assert "文件不存在" in result.output
+
+
+def test_upload_rejects_directory(tmp_path: Path, config_file: Path) -> None:
+    result = invoke_upload(config_file, str(tmp_path))
+
+    assert result.exit_code == 1
+    assert "不是普通文件" in result.output
+
+
+def test_upload_missing_config_file(tmp_path: Path) -> None:
+    local = tmp_path / "a.txt"
+    local.write_bytes(b"a")
+
+    result = invoke_upload(tmp_path / "missing.yaml", str(local))
+
+    assert result.exit_code == 2
+    assert "配置文件不存在" in result.output
+
+
+def test_upload_config_without_s3_section(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("other: 1\n", encoding="utf-8")
+    local = tmp_path / "a.txt"
+    local.write_bytes(b"a")
+
+    result = invoke_upload(config_file, str(local))
+
+    assert result.exit_code == 2
+    assert "缺少 s3 配置段" in result.output
+
+
+def test_upload_reports_upload_error(
+    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = tmp_path / "a.txt"
+    local.write_bytes(b"a")
+    error = ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "PutObject")
+    monkeypatch.setattr(s3_service, "build_client", lambda config: FakeClient(error=error))
+
+    result = invoke_upload(config_file, str(local))
+
+    assert result.exit_code == 1
+    assert "上传失败" in result.output
+    assert result.stdout == ""
