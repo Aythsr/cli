@@ -13,14 +13,15 @@ def test_version() -> None:
 
 
 def test_help_lists_completion_options() -> None:
-    result = runner.invoke(app, ["--help"])
+    # 固定终端宽度，避免 Rich 在窄终端下把选项名换行导致断言不稳定
+    result = runner.invoke(app, ["--help"], env={"COLUMNS": "160"})
     assert result.exit_code == 0
     assert "--install-completion" in result.output
     assert "--show-completion" in result.output
 
 
 def test_help_lists_first_level_commands() -> None:
-    result = runner.invoke(app, ["--help"])
+    result = runner.invoke(app, ["--help"], env={"COLUMNS": "160"})
     assert result.exit_code == 0
     assert "info" in result.output
     assert "s3" in result.output
