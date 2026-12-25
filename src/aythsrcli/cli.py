@@ -108,11 +108,11 @@ def s3_upload(
         list[Path],
         typer.Argument(
             metavar="FILE",
-            help="要上传的文件，可同时传多个；每个文件输出一行公共访问地址。",
+            help="要上传的文件，可同时传多个。",
         ),
     ],
 ) -> None:
-    """上传文件到 S3（对象路径 <base_path>/<sha256>/<文件名>），并输出公共访问地址。"""
+    """上传文件到 S3（对象路径 <base_path>/<hash>/<文件名>），并输出公共访问链接。"""
     config = _require_s3_config(ctx)
 
     for file in files:
@@ -128,12 +128,24 @@ def s3_upload(
     except Exception as exc:
         _fail(f"无法创建 S3 客户端: {exc}")
 
+    results: list[s3_service.UploadResult] = []
+    failures: list[tuple[Path, Exception]] = []
     for file in files:
         try:
-            result = s3_service.upload_file(config, file, client=client)
+            results.append(s3_service.upload_file(config, file, client=client))
         except (BotoCoreError, ClientError, OSError) as exc:
-            _fail(f"上传失败 {file}: {exc}")
-        typer.echo(result.url)
+            failures.append((file, exc))
+
+    if results:
+        typer.echo(f"上传完成 {len(results)} 项")
+        for index, result in enumerate(results, start=1):
+            typer.echo(f"{index}. {result.path.name} 上传成功，访问链接为：{result.url}")
+
+    for file, exc in failures:
+        err_console.print(f"[red]错误:[/red] 上传失败 {file}: {exc}")
+
+    if failures:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

@@ -39,21 +39,20 @@ s3:
 上传一个或多个文件。对象按内容寻址，桶内路径为：
 
 ```text
-<base_path>/<sha256>/<file_name>      # base_path 为空时省略前导斜杠
+<base_path>/<hash>/<file_name>      # base_path 为空时省略前导斜杠
 ```
 
-上传完成后，每个文件输出一行公共访问地址（文件名会做 URL 百分号编码）：
+其中 `<hash>` 为文件内容 SHA-256 摘要的前 16 位十六进制字符，同一内容重复上传会命中同一个对象路径。
+
+上传完成后输出汇总，公共访问地址（`<public_path>/<hash>/<file_name>`，文件名做 URL 百分号编码）：
 
 ```text
-<public_path>/<sha256>/<file_name>
+上传完成 2 项
+1. report.pdf 上传成功，访问链接为：https://cdn.example.com/uploads/<hash>/report.pdf
+2. logo.png 上传成功，访问链接为：https://cdn.example.com/uploads/<hash>/logo.png
 ```
 
-```bash
-uv run aythsrcli s3 upload ./report.pdf
-# https://cdn.example.com/uploads/<sha256>/report.pdf
-```
-
-`<sha256>` 为文件内容的完整 SHA-256 十六进制摘要，因此同一内容重复上传会命中同一个对象路径。
+多个文件中有失败项时会继续上传其余文件：成功项照常汇总输出，失败原因打印到 stderr，最终退出码为 1。
 
 ### 其他
 

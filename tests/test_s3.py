@@ -5,7 +5,7 @@ import boto3
 import pytest
 
 from aythsrcli.config import S3Config
-from aythsrcli.s3 import build_client, file_sha256, upload_file
+from aythsrcli.s3 import build_client, file_hash, upload_file
 
 
 def make_config(**overrides: object) -> S3Config:
@@ -39,17 +39,20 @@ class FakeClient:
         )
 
 
-def test_file_sha256(tmp_path: Path) -> None:
+def test_file_hash_is_16_hex_chars(tmp_path: Path) -> None:
     path = tmp_path / "hello.txt"
     path.write_bytes(b"hello world")
 
-    assert file_sha256(path) == hashlib.sha256(b"hello world").hexdigest()
+    digest = file_hash(path)
+
+    assert len(digest) == 16
+    assert digest == hashlib.sha256(b"hello world").hexdigest()[:16]
 
 
 def test_upload_file_uses_hash_path(tmp_path: Path) -> None:
     path = tmp_path / "photo.png"
     path.write_bytes(b"png-bytes")
-    digest = hashlib.sha256(b"png-bytes").hexdigest()
+    digest = hashlib.sha256(b"png-bytes").hexdigest()[:16]
     client = FakeClient()
 
     result = upload_file(make_config(base_path="assets"), path, client=client)
@@ -70,7 +73,7 @@ def test_upload_file_uses_hash_path(tmp_path: Path) -> None:
 def test_upload_file_with_empty_base_path(tmp_path: Path) -> None:
     path = tmp_path / "data.bin"
     path.write_bytes(b"\x00\x01")
-    digest = hashlib.sha256(b"\x00\x01").hexdigest()
+    digest = hashlib.sha256(b"\x00\x01").hexdigest()[:16]
     client = FakeClient()
 
     result = upload_file(make_config(base_path=""), path, client=client)

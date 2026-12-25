@@ -25,9 +25,12 @@ s3:
 
 
 class FakeClient:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(
+        self, error: Exception | None = None, fail_names: set[str] | None = None
+    ) -> None:
         self.calls: list[dict[str, str]] = []
         self.error = error
+        self.fail_names = fail_names or set()
 
     def upload_file(
         self,
@@ -38,6 +41,8 @@ class FakeClient:
     ) -> None:
         if self.error is not None:
             raise self.error
+        if Path(Filename).name in self.fail_names:
+            raise ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "PutObject")
         self.calls.append({"filename": Filename, "bucket": Bucket, "key": Key})
 
 
@@ -49,7 +54,7 @@ def config_file(tmp_path: Path) -> Path:
 
 
 def public_url(data: bytes, name: str) -> str:
-    digest = hashlib.sha256(data).hexdigest()
+    digest = hashlib.sha256(data).hexdigest()[:16]
     return f"https://cdn.example.com/uploads/{digest}/{name}"
 
 
@@ -70,7 +75,7 @@ def test_info() -> None:
     assert "python:" in result.output
 
 
-def test_upload_prints_public_url(
+def test_upload_prints_summary_and_link(
     tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     local = tmp_path / "report.pdf"
@@ -82,17 +87,20 @@ def test_upload_prints_public_url(
     result = invoke_upload(config_file, str(local))
 
     assert result.exit_code == 0
-    assert result.stdout.strip() == public_url(data, "report.pdf")
+    assert result.stdout.strip().splitlines() == [
+        "上传完成 1 项",
+        f"1. report.pdf 上传成功，访问链接为：{public_url(data, 'report.pdf')}",
+    ]
     assert client.calls == [
         {
             "filename": str(local),
             "bucket": "my-bucket",
-            "key": f"uploads/{hashlib.sha256(data).hexdigest()}/report.pdf",
+            "key": f"uploads/{hashlib.sha256(data).hexdigest()[:16]}/report.pdf",
         }
     ]
 
 
-def test_upload_multiple_files_prints_one_url_per_line(
+def test_upload_multiple_files_lists_each_result(
     tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     first = tmp_path / "a.txt"
@@ -106,10 +114,35 @@ def test_upload_multiple_files_prints_one_url_per_line(
 
     assert result.exit_code == 0
     assert result.stdout.strip().splitlines() == [
-        public_url(b"aaa", "a.txt"),
-        public_url(b"bbb", "b.txt"),
+        "上传完成 2 项",
+        f"1. a.txt 上传成功，访问链接为：{public_url(b'aaa', 'a.txt')}",
+        f"2. b.txt 上传成功，访问链接为：{public_url(b'bbb', 'b.txt')}",
     ]
     assert len(client.calls) == 2
+
+
+def test_upload_continues_after_partial_failure(
+    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "a.txt"
+    second = tmp_path / "b.txt"
+    third = tmp_path / "c.txt"
+    first.write_bytes(b"aaa")
+    second.write_bytes(b"bbb")
+    third.write_bytes(b"ccc")
+    client = FakeClient(fail_names={"b.txt"})
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+
+    result = invoke_upload(config_file, str(first), str(second), str(third))
+
+    assert result.exit_code == 1
+    assert result.stdout.strip().splitlines() == [
+        "上传完成 2 项",
+        f"1. a.txt 上传成功，访问链接为：{public_url(b'aaa', 'a.txt')}",
+        f"2. c.txt 上传成功，访问链接为：{public_url(b'ccc', 'c.txt')}",
+    ]
+    assert "上传失败" in result.output
+    assert "b.txt" in result.output
 
 
 def test_upload_missing_local_file(tmp_path: Path, config_file: Path) -> None:

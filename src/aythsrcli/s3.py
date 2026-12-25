@@ -11,6 +11,7 @@ from typing import Any
 from aythsrcli.config import S3Config
 
 _CHUNK_SIZE = 1024 * 1024
+HASH_LENGTH = 16
 
 
 @dataclass(frozen=True)
@@ -21,13 +22,13 @@ class UploadResult:
     url: str
 
 
-def file_sha256(path: Path) -> str:
-    """Return the SHA-256 hex digest of a file's content."""
+def file_hash(path: Path) -> str:
+    """Return the content hash used in object paths (first 16 hex chars of SHA-256)."""
     digest = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(_CHUNK_SIZE), b""):
             digest.update(chunk)
-    return digest.hexdigest()
+    return digest.hexdigest()[:HASH_LENGTH]
 
 
 def build_client(config: S3Config) -> Any:
@@ -51,12 +52,12 @@ def build_client(config: S3Config) -> Any:
 
 
 def upload_file(config: S3Config, path: Path, client: Any | None = None) -> UploadResult:
-    """Upload one file to ``<base_path>/<sha256>/<file_name>``.
+    """Upload one file to ``<base_path>/<hash>/<file_name>``.
 
     The object is content-addressed: the same file content always maps to the
     same key. Returns the object key and its public URL.
     """
-    content_hash = file_sha256(path)
+    content_hash = file_hash(path)
     key = config.object_key(content_hash, path.name)
     url = config.public_url(content_hash, path.name)
 
