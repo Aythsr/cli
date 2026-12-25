@@ -1,4 +1,4 @@
-# aythsrcli
+# ap
 
 Aythsr's personal CLI toolbox.
 
@@ -8,7 +8,7 @@ Aythsr's personal CLI toolbox.
 # 安装依赖（含 dev 组）
 uv sync
 
-# 安装为全局命令（之后可在任意目录直接运行 aythsrcli）
+# 安装为全局命令（之后可在任意目录直接运行 ap）
 uv tool install .
 ```
 
@@ -42,7 +42,7 @@ URL 编码后追加到每个导出的访问链接末尾，例如 `https://cdn.ex
 
 ## 命令
 
-### `aythsrcli s3 upload <FILE>...`
+### `ap s3 upload <FILE>...`
 
 上传一个或多个文件。对象按内容寻址，桶内路径为：
 
@@ -67,9 +67,9 @@ URL 编码后追加到每个导出的访问链接末尾，例如 `https://cdn.ex
 ### 其他
 
 ```bash
-uv run aythsrcli --help
-uv run aythsrcli --version
-uv run aythsrcli info            # 输出版本、Python 与平台信息
+uv run ap --help
+uv run ap --version
+uv run ap info            # 输出版本、Python 与平台信息
 ```
 
 ## Tab 补全
@@ -77,17 +77,17 @@ uv run aythsrcli info            # 输出版本、Python 与平台信息
 CLI 内置 shell 补全（由 Typer 提供），支持子命令、选项和本地文件路径：
 
 ```text
-aythsrcli <Tab>              → info  s3
-aythsrcli s3 <Tab>           → upload
-aythsrcli s3 upload --<Tab>  → --force  --help
-aythsrcli s3 upload REA<Tab> → README.md
+ap <Tab>              → info  s3
+ap s3 <Tab>           → upload
+ap s3 upload --<Tab>  → --force  --help
+ap s3 upload REA<Tab> → README.md
 ```
 
 zsh 手动安装：
 
 ```bash
 mkdir -p ~/.zfunc
-aythsrcli --show-completion > ~/.zfunc/_aythsrcli    # 自动识别当前 shell（zsh）
+ap --show-completion > ~/.zfunc/_ap    # 自动识别当前 shell（zsh）
 ```
 
 然后在 `~/.zshrc` 中、`source $ZSH/oh-my-zsh.sh`（或 `compinit`）之前加一行：
@@ -96,25 +96,25 @@ aythsrcli --show-completion > ~/.zfunc/_aythsrcli    # 自动识别当前 shell�
 fpath=(~/.zfunc $fpath)
 ```
 
-重新打开终端即可生效。也可以直接运行 `aythsrcli --install-completion`，让 Typer 自动写入
+重新打开终端即可生效。也可以直接运行 `ap --install-completion`，让 Typer 自动写入
 `~/.zfunc` 并修改 `~/.zshrc`（需要交互终端能识别当前 shell）。
 
-> Typer 0.29 生成的 zsh 脚本把函数命名为 `_aythsrcli_completion` 且末尾带 `compdef`，
-> 首次按 Tab 可能没有响应。把函数名改成与文件名一致的 `_aythsrcli()` 并删掉末尾的
+> Typer 0.29 生成的 zsh 脚本把函数命名为 `_ap_completion` 且末尾带 `compdef`，
+> 首次按 Tab 可能没有响应。把函数名改成与文件名一致的 `_ap()` 并删掉末尾的
 > `compdef` 行即可，最终内容为：
 >
 > ```zsh
-> #compdef aythsrcli
+> #compdef ap
 >
-> _aythsrcli() {
->   eval $(env _TYPER_COMPLETE_ARGS="${words[1,$CURRENT]}" _AYTHSRCLI_COMPLETE=complete_zsh aythsrcli)
+> _ap() {
+>   eval $(env _TYPER_COMPLETE_ARGS="${words[1,$CURRENT]}" _AP_COMPLETE=complete_zsh ap)
 > }
 > ```
 
 ## 开发
 
 ```bash
-uv run aythsrcli --help
+uv run ap --help
 uv run pytest
 uv run ruff check .
 ```
@@ -122,9 +122,9 @@ uv run ruff check .
 ## 项目结构
 
 ```text
-src/aythsrcli/
+src/ap/
 ├── __init__.py   # 包元信息与版本号
-├── __main__.py   # 支持 python -m aythsrcli
+├── __main__.py   # 支持 python -m ap
 ├── cli.py        # Typer 应用与子命令入口
 ├── config.py     # 读取并校验 ~/.aythsr.config.yaml
 └── s3.py         # S3 客户端创建与内容寻址上传

@@ -5,9 +5,9 @@ import pytest
 from botocore.exceptions import ClientError
 from typer.testing import CliRunner
 
-from aythsrcli import __version__
-from aythsrcli import s3 as s3_service
-from aythsrcli.cli import app
+from ap import __version__
+from ap import s3 as s3_service
+from ap.cli import app
 
 runner = CliRunner()
 
@@ -97,7 +97,7 @@ def test_help_lists_completion_options() -> None:
 def test_info() -> None:
     result = runner.invoke(app, ["info"])
     assert result.exit_code == 0
-    assert "aythsrcli" in result.output
+    assert "ap" in result.output
     assert "python:" in result.output
 
 

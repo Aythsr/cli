@@ -1,4 +1,4 @@
-"""Command-line entry point for aythsrcli."""
+"""Command-line entry point for ap."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ from typing import Annotated, NoReturn
 import typer
 from rich.console import Console
 
-from aythsrcli import __version__
-from aythsrcli import s3 as s3_service
-from aythsrcli.config import (
+from ap import __version__
+from ap import s3 as s3_service
+from ap.config import (
     CONFIG_PATH_ENV,
     ConfigError,
     S3Config,
@@ -22,7 +22,7 @@ from aythsrcli.config import (
 )
 
 app = typer.Typer(
-    name="aythsrcli",
+    name="ap",
     help="Aythsr's personal CLI toolbox.",
     no_args_is_help=True,
     add_completion=True,
@@ -50,7 +50,7 @@ def _fail(message: str, code: int = 1) -> NoReturn:
 
 def _version_callback(value: bool) -> None:
     if value:
-        console.print(f"aythsrcli {__version__}")
+        console.print(f"ap {__version__}")
         raise typer.Exit()
 
 
@@ -84,7 +84,7 @@ def main(
 @app.command()
 def info() -> None:
     """Show runtime environment information."""
-    console.print(f"aythsrcli: [bold]{__version__}[/bold]")
+    console.print(f"ap: [bold]{__version__}[/bold]")
     console.print(f"python:    {platform.python_version()} ({sys.executable})")
     console.print(f"platform:  {platform.system()} {platform.release()} ({platform.machine()})")
 

@@ -1,5 +1,5 @@
 [project]
-name = "aythsrcli"
+name = "ap"
 version = "0.1.0"
 description = "Aythsr's personal CLI toolbox"
 readme = "README.md"
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-aythsrcli = "aythsrcli.cli:app"
+ap = "ap.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.13.14,<0.14.0"]

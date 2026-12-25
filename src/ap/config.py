@@ -1,4 +1,4 @@
-"""Configuration loading for aythsrcli.
+"""Configuration loading for ap.
 
 The config file defaults to ``~/.aythsr.config.yaml`` and can be overridden
 with ``--config`` or the ``AYTHSR_CONFIG`` environment variable.
