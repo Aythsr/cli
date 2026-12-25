@@ -7,6 +7,9 @@
 `ap` 是 Aythsr 的个人 CLI 工具箱：Python 3.15+，用 `uv` 管理依赖与打包，Typer + Rich 构建命令行，
 boto3 提供 S3 兼容存储上传。当前一级命令：`info`、`s3`（子命令 `upload`）。
 
+- PyPI 发行包名：`aythsr-ap-cli`；安装后的命令与导入包名仍是 `ap`
+  （`pyproject.toml` 里 `[tool.uv.build-backend] module-name = "ap"` 保持源码目录为 `src/ap/`）。
+
 ## 常用命令
 
 ```bash
@@ -15,12 +18,32 @@ uv run ap --help                     # 开发模式运行
 uv run ap s3 upload ./somefile       # 上传文件（需要 ~/.aythsr.config.yaml）
 uv run pytest                        # 运行测试
 uv run ruff check .                  # 静态检查（可加 ruff format 前先确认团队风格）
+uv build                             # 构建 dist/ 下的 sdist 与 wheel
 uv tool install . --force            # 修改代码后刷新全局安装的 ap
 ```
 
 - 测试若因临时目录报 `FileExistsError`，可用 `uv run pytest --basetemp="$(mktemp -d)"` 绕过。
 - 在受限环境（`ps` 不可用）里 `--show-completion` 自动探测 shell 会失败，可改用
   `_TYPER_COMPLETE_TEST_DISABLE_SHELL_DETECTION=1 ap --show-completion zsh`。
+
+## 发布（PyPI）
+
+发布由 GitHub Actions 自动完成：`.github/workflows/publish.yml` 在推送 `vX.Y.Z`（含 `rc`/`a`/`b`）
+tag 时触发，先跑 lint + 测试 + 构建，再通过 PyPI Trusted Publishing（OIDC，无 token）发布到
+`https://pypi.org/project/aythsr-ap-cli/`。发布 job 要求 tag 与 `pyproject.toml` 的 `version` 一致。
+
+发布新版本步骤：
+
+```bash
+uv version --bump patch              # 或 minor/major；同步更新 pyproject.toml 与 uv.lock
+git add pyproject.toml uv.lock && git commit -m "chore: release vX.Y.Z"
+git tag -a vX.Y.Z -m vX.Y.Z
+git push origin main --follow-tags   # 或 git push origin vX.Y.Z
+```
+
+- PyPI 端需先配置 Trusted Publisher：Owner `Aythsr`、Repository `cli`、Workflow name `publish.yml`、
+  Environment name `pypi`（GitHub 仓库 Settings → Environments 中同名环境可自动创建）。
+- 不要手动 `uv publish` 或提交 `dist/`；版本号一旦发布不可复用，已存在的版本需 bump 后再打 tag。
 
 ## 项目结构
 

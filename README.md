@@ -4,14 +4,17 @@ Aythsr's personal CLI toolbox.
 
 ## 安装
 
+安装后命令为 `ap`（PyPI 发行包名为 `aythsr-ap-cli`）。
+
 ```bash
-# 同步依赖（含 dev 组）
+# 从 PyPI 安装
+uv tool install aythsr-ap-cli
+
+# 或直接从 GitHub 安装
+uv tool install "git+https://github.com/Aythsr/cli.git"
+
+# 本地开发：同步依赖 / 全局安装本地版本
 uv sync
-
-# 全局安装（安装后可在任意目录直接运行 ap）
-uv tool install .
-
-# 修改代码后重新安装
 uv tool install . --force
 ```
 
