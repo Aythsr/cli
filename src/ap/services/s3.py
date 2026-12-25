@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ap.config import S3Config
+from ap.core.config import S3Config
 
 _CHUNK_SIZE = 1024 * 1024
 HASH_LENGTH = 16

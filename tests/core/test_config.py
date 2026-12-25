@@ -3,7 +3,7 @@ from urllib.parse import quote
 
 import pytest
 
-from ap.config import ConfigError, load_config, resolve_config_path
+from ap.core.config import ConfigError, load_config, resolve_config_path
 
 FULL_CONFIG = """
 s3:

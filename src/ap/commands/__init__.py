@@ -1,0 +1,17 @@
+"""Typer command implementations and registration."""
+
+from __future__ import annotations
+
+import typer
+
+from ap.commands.info import info
+from ap.commands.s3 import s3_app
+
+
+def register_commands(app: typer.Typer) -> None:
+    """Attach all first-level commands to the root app."""
+    app.command()(info)
+    app.add_typer(s3_app, name="s3")
+
+
+__all__ = ["register_commands"]

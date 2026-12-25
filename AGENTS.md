@@ -26,21 +26,42 @@ uv tool install . --force            # 修改代码后刷新全局安装的 ap
 
 ```text
 src/ap/
-├── __init__.py   # 版本号 __version__
-├── __main__.py   # python -m ap 入口
-├── cli.py        # Typer 应用、参数解析、输出格式、退出码
-├── config.py     # 读取/校验 ~/.aythsr.config.yaml（pydantic）
-└── s3.py         # boto3 客户端、file_hash、object_exists、upload_file
-tests/            # pytest 用例，全部使用 FakeClient/monkeypatch，禁止真实网络请求
-doc/              # 命令文档（doc/s3/readme.md、doc/completion.md）
+├── __init__.py            # 版本号 __version__
+├── __main__.py            # python -m ap 入口
+├── cli.py                 # 根 Typer 应用、全局选项（--version/--config）、注册一级命令
+├── core/
+│   ├── config.py          # 配置模型与加载校验（~/.aythsr.config.yaml，pydantic）
+│   ├── console.py         # console / err_console
+│   └── context.py         # CliContext、fail()、require_s3_config()
+├── commands/
+│   ├── __init__.py        # register_commands()：注册一级命令
+│   ├── info.py            # ap info
+│   └── s3/
+│       ├── __init__.py    # s3_app 命令组，注册 upload
+│       └── upload.py      # ap s3 upload
+└── services/
+    ├── __init__.py
+    └── s3.py              # boto3 客户端、file_hash、object_exists、upload_file
+tests/
+├── test_cli.py            # 根应用：版本、help、补全选项、info
+├── core/test_config.py
+├── commands/s3/test_upload.py
+└── services/test_s3.py
+doc/                       # 命令文档（doc/s3/readme.md、doc/completion.md）
 ```
+
+分层职责：`cli.py` 只负责组装根应用与全局选项；`commands/` 放 Typer 命令层（参数、输出、退出码）；
+`services/` 放外部服务与业务逻辑（不依赖 Typer）；`core/` 放配置、控制台与上下文等共享基础设施。
 
 ## 开发约定
 
+- **新增命令**：一级命令放 `commands/<name>.py` 并在 `commands/__init__.py` 的 `register_commands`
+  中注册；带子命令的一级命令用 `commands/<name>/` 包（`__init__.py` 里创建子 `Typer` 并注册各子命令模块）。
+  不要在 `cli.py` 里直接写命令实现，也不要在命令层直接创建 boto3 客户端（走 `services/`）。
 - **配置**：默认 `~/.aythsr.config.yaml`，可用 `--config/-c` 或 `AYTHSR_CONFIG` 覆盖。
   `s3` 段用 pydantic 严格校验（`extra="forbid"`），字段支持别名（见 `doc/s3/readme.md`）。
-  新增配置项时要同步更新 `config.py`、README/doc、测试。
-- **内容寻址**：`<hash>` 取文件内容 SHA-256 十六进制前 16 位（`s3.HASH_LENGTH`）；
+  新增配置项时要同步更新 `core/config.py`、README/doc、测试。
+- **内容寻址**：`<hash>` 取文件内容 SHA-256 十六进制前 16 位（`services/s3.py` 的 `HASH_LENGTH`）；
   对象键 `<base_path>/<hash>/<file_name>`，公共链接 `<public_path>/<hash>/<file_name>`
   （文件名 URL 编码）+ `query_params`。
 - **重复上传**：上传前 `head_object` 检查，已存在默认跳过（`UploadResult.skipped=True`），
@@ -53,8 +74,9 @@ doc/              # 命令文档（doc/s3/readme.md、doc/completion.md）
   类型标注使用 `from __future__ import annotations` 与现代写法（`X | None`、`list[...]`）。
 - **文档**：根 `README.md` 只保留安装方式和一级命令简介；具体命令的配置与子命令说明放到
   `doc/<命令>/readme.md`（如 `doc/s3/readme.md`）。改动 CLI 行为时同步更新对应文档。
-- **测试**：新增或修改行为需在 `tests/test_*.py` 补测试；S3 相关通过
-  `monkeypatch.setattr(s3_service, "build_client", ...)` 或 `upload_file(..., client=FakeClient())` 注入假客户端。
+- **测试**：新增或修改行为需在 `tests/` 对应分层目录（`core/`、`services/`、`commands/...`）
+  补测试；S3 相关通过 `monkeypatch.setattr(s3_service, "build_client", ...)` 或
+  `upload_file(..., client=FakeClient())` 注入假客户端，禁止真实网络请求。
 - **Git**：提交信息使用 Conventional Commits（如 `feat(s3): ...`、`fix: ...`、`docs: ...`）；
   `.workbuddy/` 为本地助手数据，已在 `.gitignore` 中忽略，不要提交。
 - **远端**：`origin` 为 `git@github.com:Aythsr/cli.git`，主分支 `main`。

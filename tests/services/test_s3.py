@@ -5,8 +5,8 @@ import boto3
 import pytest
 from botocore.exceptions import ClientError
 
-from ap.config import S3Config
-from ap.s3 import build_client, file_hash, upload_file
+from ap.core.config import S3Config
+from ap.services.s3 import build_client, file_hash, upload_file
 
 
 def client_error(code: str, status: int, operation: str = "HeadObject") -> ClientError:
@@ -120,7 +120,7 @@ def test_upload_file_builds_own_client_when_missing(
     path = tmp_path / "a.txt"
     path.write_text("a", encoding="utf-8")
     client = FakeClient()
-    monkeypatch.setattr("ap.s3.build_client", lambda config: client)
+    monkeypatch.setattr("ap.services.s3.build_client", lambda config: client)
 
     upload_file(make_config(), path)
 
