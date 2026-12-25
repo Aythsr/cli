@@ -15,5 +15,8 @@ wheels/
 .coverage
 htmlcov/
 
+# Local assistant data
+.workbuddy/
+
 # OS
 .DS_Store
