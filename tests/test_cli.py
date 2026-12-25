@@ -164,6 +164,28 @@ def test_upload_continues_after_partial_failure(
     assert "b.txt" in result.output
 
 
+def test_upload_link_includes_query_params(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        S3_CONFIG + "  query_params:\n    token: abc\n    v: 1\n", encoding="utf-8"
+    )
+    local = tmp_path / "report.pdf"
+    data = b"pdf-bytes"
+    local.write_bytes(data)
+    client = FakeClient()
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+
+    result = invoke_upload(config_file, str(local))
+
+    assert result.exit_code == 0
+    assert result.stdout.strip().splitlines() == [
+        "上传完成 1 项",
+        f"1. report.pdf 上传成功，访问链接为：{public_url(data, 'report.pdf')}?token=abc&v=1",
+    ]
+
+
 def test_upload_skips_existing_object(
     tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

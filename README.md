@@ -26,11 +26,19 @@ s3:
   force_path_style: true                      # 可选，默认 true（MinIO 等自建服务通常需要）
   base_path: uploads                          # 可选，对象在桶内的前缀，可为空
   public_path: https://cdn.example.com/uploads  # 必填，公共访问前缀
+  query_params:                               # 可选，附加到导出链接上的自定义 GET 参数
+    token: abc
+    v: 1
+    x-oss-process: image/resize,w_200
 ```
 
 兼容的别名写法：`endpoint_url`、`access_key`/`access_key_id`、`secret_key`/`secret_access_key`、
-`bucket_name`、`ForcePathStyle`/`forcePathStyle`/`path_style`、`basePath`、`publicPath`。
+`bucket_name`、`ForcePathStyle`/`forcePathStyle`/`path_style`、`basePath`、`publicPath`，
+`query_params` 也支持 `queryParams`/`public_query`/`get_params`/`params`。
 `s3` 段内出现未知配置项时会直接报错，避免拼写错误被忽略。
+
+`query_params` 的值可以是字符串、数字或布尔值（布尔值输出为 `true`/`false`），会按配置顺序以
+URL 编码后追加到每个导出的访问链接末尾，例如 `https://cdn.example.com/uploads/<hash>/report.pdf?token=abc&v=1&x-oss-process=image/resize,w_200`。
 
 ## 命令
 
@@ -46,7 +54,7 @@ s3:
 
 上传前会先对远端对象做 `HeadObject` 检查：若桶内已存在相同路径（即相同内容）的对象，默认跳过上传并直接给出链接，避免重复传输；加 `--force` / `-f` 可强制重新上传。
 
-上传完成后输出汇总，公共访问地址（`<public_path>/<hash>/<file_name>`，文件名做 URL 百分号编码）：
+上传完成后输出汇总，公共访问地址为 `<public_path>/<hash>/<file_name>`（文件名做 URL 百分号编码），若配置了 `query_params` 会一并追加到链接末尾：
 
 ```text
 上传完成 2 项

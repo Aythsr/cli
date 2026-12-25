@@ -7,9 +7,10 @@ with ``--config`` or the ``AYTHSR_CONFIG`` environment variable.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import yaml
 from pydantic import (
@@ -23,6 +24,17 @@ from pydantic import (
 
 DEFAULT_CONFIG_PATH = Path("~/.aythsr.config.yaml")
 CONFIG_PATH_ENV = "AYTHSR_CONFIG"
+
+# Query-string characters that are safe to keep unescaped (e.g. image processing params).
+_QUERY_SAFE = "/,:@"
+
+
+def _stringify_param(key: str, value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (str, int, float)):
+        return str(value)
+    raise ValueError(f"query_params.{key} 的值必须是字符串、数字或布尔值")
 
 
 class ConfigError(Exception):
@@ -50,6 +62,16 @@ class S3Config(BaseModel):
     )
     base_path: str = Field(default="", validation_alias=AliasChoices("base_path", "basePath"))
     public_path: str = Field(validation_alias=AliasChoices("public_path", "publicPath"))
+    query_params: dict[str, str] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices(
+            "query_params",
+            "queryParams",
+            "public_query",
+            "get_params",
+            "params",
+        ),
+    )
 
     @field_validator("endpoint")
     @classmethod
@@ -81,6 +103,21 @@ class S3Config(BaseModel):
             raise ValueError("不能为空")
         return value
 
+    @field_validator("query_params", mode="before")
+    @classmethod
+    def _check_query_params(cls, value: Any) -> dict[str, str]:
+        if value is None:
+            return {}
+        if not isinstance(value, Mapping):
+            raise ValueError("必须是 key: value 映射")
+        params: dict[str, str] = {}
+        for raw_key, raw_value in value.items():
+            key = str(raw_key).strip()
+            if not key:
+                raise ValueError("参数名不能为空")
+            params[key] = _stringify_param(key, raw_value)
+        return params
+
     def object_key(self, content_hash: str, file_name: str) -> str:
         """Object key in the bucket, without a leading slash."""
         parts = [self.base_path] if self.base_path else []
@@ -88,8 +125,13 @@ class S3Config(BaseModel):
         return "/".join(parts)
 
     def public_url(self, content_hash: str, file_name: str) -> str:
-        """Public URL of an uploaded object (file name is percent-encoded)."""
-        return f"{self.public_path}/{content_hash}/{quote(file_name)}"
+        """Public URL of an uploaded object (file name percent-encoded, plus query_params)."""
+        url = f"{self.public_path}/{content_hash}/{quote(file_name)}"
+        if self.query_params:
+            separator = "&" if urlparse(url).query else "?"
+            query = urlencode(self.query_params, safe=_QUERY_SAFE, quote_via=quote)
+            url = f"{url}{separator}{query}"
+        return url
 
 
 class AppConfig(BaseModel):

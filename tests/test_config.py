@@ -123,3 +123,61 @@ def test_resolve_config_path_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AYTHSR_CONFIG", raising=False)
 
     assert resolve_config_path() == Path("~/.aythsr.config.yaml").expanduser()
+
+
+QUERY_CONFIG = (
+    FULL_CONFIG
+    + """  query_params:
+    token: "a b"
+    download: 1
+    preview: true
+    x-oss-process: image/resize,w_200
+"""
+)
+
+
+def test_query_params_appended_to_public_url(tmp_path: Path) -> None:
+    s3 = load_config(write_config(tmp_path, QUERY_CONFIG)).s3
+
+    assert s3 is not None
+    assert s3.public_url("abc123", "a.txt") == (
+        "https://cdn.example.com/uploads/abc123/a.txt"
+        "?token=a%20b&download=1&preview=true&x-oss-process=image/resize,w_200"
+    )
+
+
+def test_query_params_alias(tmp_path: Path) -> None:
+    text = FULL_CONFIG + "  get_params:\n    foo: bar\n"
+    s3 = load_config(write_config(tmp_path, text)).s3
+
+    assert s3 is not None
+    assert s3.query_params == {"foo": "bar"}
+    assert s3.public_url("h", "a.txt") == (
+        "https://cdn.example.com/uploads/h/a.txt?foo=bar"
+    )
+
+
+def test_no_query_params_means_plain_url(tmp_path: Path) -> None:
+    s3 = load_config(write_config(tmp_path, FULL_CONFIG)).s3
+
+    assert s3 is not None
+    assert s3.query_params == {}
+    assert s3.public_url("h", "a.txt") == "https://cdn.example.com/uploads/h/a.txt"
+
+
+def test_query_params_must_be_mapping(tmp_path: Path) -> None:
+    text = FULL_CONFIG + "  query_params: token=abc\n"
+    with pytest.raises(ConfigError, match="query_params"):
+        load_config(write_config(tmp_path, text))
+
+
+def test_query_params_rejects_nested_value(tmp_path: Path) -> None:
+    text = FULL_CONFIG + "  query_params:\n    tags: [1, 2]\n"
+    with pytest.raises(ConfigError, match="query_params.tags"):
+        load_config(write_config(tmp_path, text))
+
+
+def test_query_params_rejects_empty_key(tmp_path: Path) -> None:
+    text = FULL_CONFIG + '  query_params:\n    "": bar\n'
+    with pytest.raises(ConfigError, match="query_params"):
+        load_config(write_config(tmp_path, text))
