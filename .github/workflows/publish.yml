@@ -44,7 +44,18 @@ jobs:
         run: uv run ruff check .
 
       - name: Test
-        run: uv run pytest -q
+        run: |
+          set -o pipefail
+          uv run pytest -q --tb=short 2>&1 | tee pytest.log
+
+      - name: Show pytest failures
+        if: failure()
+        run: |
+          content="$(tail -n 80 pytest.log)"
+          content="${content//'%'/'%25'}"
+          content="${content//$'\n'/'%0A'}"
+          content="${content//$'\r'/'%0D'}"
+          echo "::error title=pytest::$content"
 
       - name: Build distributions
         run: uv build
