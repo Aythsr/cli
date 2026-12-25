@@ -111,8 +111,15 @@ def s3_upload(
             help="要上传的文件，可同时传多个。",
         ),
     ],
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="忽略远端已存在的对象，强制重新上传。"),
+    ] = False,
 ) -> None:
-    """上传文件到 S3（对象路径 <base_path>/<hash>/<文件名>），并输出公共访问链接。"""
+    """上传文件到 S3（对象路径 <base_path>/<hash>/<文件名>），并输出公共访问链接。
+
+    内容相同的文件会映射到同一路径；远端已存在时默认跳过上传，用 --force 可强制重传。
+    """
     config = _require_s3_config(ctx)
 
     for file in files:
@@ -132,14 +139,19 @@ def s3_upload(
     failures: list[tuple[Path, Exception]] = []
     for file in files:
         try:
-            results.append(s3_service.upload_file(config, file, client=client))
+            results.append(
+                s3_service.upload_file(
+                    config, file, client=client, skip_existing=not force
+                )
+            )
         except (BotoCoreError, ClientError, OSError) as exc:
             failures.append((file, exc))
 
     if results:
         typer.echo(f"上传完成 {len(results)} 项")
         for index, result in enumerate(results, start=1):
-            typer.echo(f"{index}. {result.path.name} 上传成功，访问链接为：{result.url}")
+            status = "已存在，跳过上传" if result.skipped else "上传成功"
+            typer.echo(f"{index}. {result.path.name} {status}，访问链接为：{result.url}")
 
     for file, exc in failures:
         err_console.print(f"[red]错误:[/red] 上传失败 {file}: {exc}")

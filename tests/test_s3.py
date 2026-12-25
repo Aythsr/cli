@@ -3,9 +3,20 @@ from pathlib import Path
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError
 
 from aythsrcli.config import S3Config
 from aythsrcli.s3 import build_client, file_hash, upload_file
+
+
+def client_error(code: str, status: int, operation: str = "HeadObject") -> ClientError:
+    return ClientError(
+        {
+            "Error": {"Code": code, "Message": "error"},
+            "ResponseMetadata": {"HTTPStatusCode": status},
+        },
+        operation,
+    )
 
 
 def make_config(**overrides: object) -> S3Config:
@@ -24,8 +35,27 @@ def make_config(**overrides: object) -> S3Config:
 
 
 class FakeClient:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        existing: set[str] | None = None,
+        head_error: Exception | None = None,
+    ) -> None:
         self.calls: list[dict[str, object]] = []
+        self.head_calls: list[dict[str, str]] = []
+        self.existing = existing or set()
+        self.head_error = head_error
+
+    def head_object(
+        self,
+        Bucket: str,  # noqa: N803 - mirrors boto3 signature
+        Key: str,  # noqa: N803
+    ) -> dict[str, object]:
+        self.head_calls.append({"bucket": Bucket, "key": Key})
+        if self.head_error is not None:
+            raise self.head_error
+        if Key in self.existing:
+            return {"ContentLength": 1}
+        raise client_error("404", 404)
 
     def upload_file(
         self,
@@ -58,6 +88,7 @@ def test_upload_file_uses_hash_path(tmp_path: Path) -> None:
     result = upload_file(make_config(base_path="assets"), path, client=client)
 
     assert result.content_hash == digest
+    assert result.skipped is False
     assert result.key == f"assets/{digest}/photo.png"
     assert result.url == f"https://cdn.example.com/uploads/{digest}/photo.png"
     assert client.calls == [
@@ -130,3 +161,54 @@ def test_build_client_virtual_style(monkeypatch: pytest.MonkeyPatch) -> None:
     build_client(make_config(force_path_style=False))
 
     assert captured["config"].s3 == {"addressing_style": "virtual"}
+
+
+def test_upload_file_skips_existing_object(tmp_path: Path) -> None:
+    path = tmp_path / "photo.png"
+    path.write_bytes(b"png-bytes")
+    digest = hashlib.sha256(b"png-bytes").hexdigest()[:16]
+    key = f"uploads/{digest}/photo.png"
+    client = FakeClient(existing={key})
+
+    result = upload_file(make_config(), path, client=client)
+
+    assert result.skipped is True
+    assert result.key == key
+    assert result.url == f"https://cdn.example.com/uploads/{digest}/photo.png"
+    assert client.head_calls == [{"bucket": "my-bucket", "key": key}]
+    assert client.calls == []
+
+
+def test_upload_file_force_ignores_existing_object(tmp_path: Path) -> None:
+    path = tmp_path / "photo.png"
+    path.write_bytes(b"png-bytes")
+    digest = hashlib.sha256(b"png-bytes").hexdigest()[:16]
+    client = FakeClient(existing={f"uploads/{digest}/photo.png"})
+
+    result = upload_file(make_config(), path, client=client, skip_existing=False)
+
+    assert result.skipped is False
+    assert client.head_calls == []
+    assert len(client.calls) == 1
+
+
+def test_upload_file_treats_403_on_head_as_missing(tmp_path: Path) -> None:
+    path = tmp_path / "photo.png"
+    path.write_bytes(b"png-bytes")
+    client = FakeClient(head_error=client_error("403", 403))
+
+    result = upload_file(make_config(), path, client=client)
+
+    assert result.skipped is False
+    assert len(client.calls) == 1
+
+
+def test_upload_file_propagates_unexpected_head_error(tmp_path: Path) -> None:
+    path = tmp_path / "photo.png"
+    path.write_bytes(b"png-bytes")
+    client = FakeClient(head_error=client_error("500", 500))
+
+    with pytest.raises(ClientError):
+        upload_file(make_config(), path, client=client)
+
+    assert client.calls == []

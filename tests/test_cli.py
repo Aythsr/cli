@@ -26,11 +26,30 @@ s3:
 
 class FakeClient:
     def __init__(
-        self, error: Exception | None = None, fail_names: set[str] | None = None
+        self,
+        error: Exception | None = None,
+        fail_names: set[str] | None = None,
+        existing: set[str] | None = None,
     ) -> None:
         self.calls: list[dict[str, str]] = []
         self.error = error
         self.fail_names = fail_names or set()
+        self.existing = existing or set()
+
+    def head_object(
+        self,
+        Bucket: str,  # noqa: N803 - mirrors boto3 signature
+        Key: str,  # noqa: N803
+    ) -> dict[str, object]:
+        if Key in self.existing:
+            return {"ContentLength": 1}
+        raise ClientError(
+            {
+                "Error": {"Code": "404", "Message": "Not Found"},
+                "ResponseMetadata": {"HTTPStatusCode": 404},
+            },
+            "HeadObject",
+        )
 
     def upload_file(
         self,
@@ -143,6 +162,46 @@ def test_upload_continues_after_partial_failure(
     ]
     assert "上传失败" in result.output
     assert "b.txt" in result.output
+
+
+def test_upload_skips_existing_object(
+    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = tmp_path / "report.pdf"
+    data = b"pdf-bytes"
+    local.write_bytes(data)
+    key = f"uploads/{hashlib.sha256(data).hexdigest()[:16]}/report.pdf"
+    client = FakeClient(existing={key})
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+
+    result = invoke_upload(config_file, str(local))
+
+    assert result.exit_code == 0
+    assert result.stdout.strip().splitlines() == [
+        "上传完成 1 项",
+        f"1. report.pdf 已存在，跳过上传，访问链接为：{public_url(data, 'report.pdf')}",
+    ]
+    assert client.calls == []
+
+
+def test_upload_force_reuploads_existing_object(
+    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = tmp_path / "report.pdf"
+    data = b"pdf-bytes"
+    local.write_bytes(data)
+    key = f"uploads/{hashlib.sha256(data).hexdigest()[:16]}/report.pdf"
+    client = FakeClient(existing={key})
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+
+    result = invoke_upload(config_file, "--force", str(local))
+
+    assert result.exit_code == 0
+    assert result.stdout.strip().splitlines() == [
+        "上传完成 1 项",
+        f"1. report.pdf 上传成功，访问链接为：{public_url(data, 'report.pdf')}",
+    ]
+    assert len(client.calls) == 1
 
 
 def test_upload_missing_local_file(tmp_path: Path, config_file: Path) -> None:

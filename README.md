@@ -44,11 +44,13 @@ s3:
 
 其中 `<hash>` 为文件内容 SHA-256 摘要的前 16 位十六进制字符，同一内容重复上传会命中同一个对象路径。
 
+上传前会先对远端对象做 `HeadObject` 检查：若桶内已存在相同路径（即相同内容）的对象，默认跳过上传并直接给出链接，避免重复传输；加 `--force` / `-f` 可强制重新上传。
+
 上传完成后输出汇总，公共访问地址（`<public_path>/<hash>/<file_name>`，文件名做 URL 百分号编码）：
 
 ```text
 上传完成 2 项
-1. report.pdf 上传成功，访问链接为：https://cdn.example.com/uploads/<hash>/report.pdf
+1. report.pdf 已存在，跳过上传，访问链接为：https://cdn.example.com/uploads/<hash>/report.pdf
 2. logo.png 上传成功，访问链接为：https://cdn.example.com/uploads/<hash>/logo.png
 ```
 
