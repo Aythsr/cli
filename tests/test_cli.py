@@ -16,7 +16,7 @@ def strip_ansi(text: str) -> str:
 def test_version() -> None:
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert __version__ in result.output
+    assert __version__ in strip_ansi(result.output)
 
 
 def test_help_lists_completion_options() -> None:
@@ -31,12 +31,14 @@ def test_help_lists_completion_options() -> None:
 def test_help_lists_first_level_commands() -> None:
     result = runner.invoke(app, ["--help"], env={"COLUMNS": "160"})
     assert result.exit_code == 0
-    assert "info" in result.output
-    assert "s3" in result.output
+    output = strip_ansi(result.output)
+    assert "info" in output
+    assert "s3" in output
 
 
 def test_info() -> None:
     result = runner.invoke(app, ["info"])
     assert result.exit_code == 0
-    assert "ap" in result.output
-    assert "python:" in result.output
+    output = strip_ansi(result.output)
+    assert "ap" in output
+    assert "python:" in output
