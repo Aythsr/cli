@@ -31,6 +31,7 @@ uv tool install . --force            # 修改代码后刷新全局安装的 ap
 发布由 GitHub Actions 自动完成：`.github/workflows/publish.yml` 在推送 `vX.Y.Z`（含 `rc`/`a`/`b`）
 tag 时触发，先跑 lint + 测试 + 构建，再通过 PyPI Trusted Publishing（OIDC，无 token）发布到
 `https://pypi.org/project/aythsr-ap-cli/`。发布 job 要求 tag 与 `pyproject.toml` 的 `version` 一致。
+`astral-sh/setup-uv` 没有浮动主版本 tag，必须写完整版本（当前 `@v10.4.2`）。
 
 发布新版本步骤：
 
