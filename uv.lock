@@ -22,10 +22,11 @@ wheels = [
 
 [[package]]
 name = "aythsr-ap-cli"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
+    { name = "packaging" },
     { name = "psutil" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -42,6 +43,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.45.8" },
+    { name = "packaging", specifier = ">=24" },
     { name = "psutil", specifier = ">=7" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0.5" },
