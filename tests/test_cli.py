@@ -34,6 +34,7 @@ def test_help_lists_first_level_commands() -> None:
     output = strip_ansi(result.output)
     assert "info" in output
     assert "s3" in output
+    assert "config" in output
 
 
 def test_info() -> None:

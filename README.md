@@ -22,5 +22,6 @@ uv tool install . --force
 
 - `ap info`：输出版本、Python 与平台信息。
 - `ap s3`：S3 对象存储相关功能（配置、上传等），详见 [doc/s3/readme.md](doc/s3/readme.md)。
+- `ap config`：配置文件管理，`config init` 可生成带注释的配置模板，详见 [doc/config/readme.md](doc/config/readme.md)。
 
 其他文档：[Shell Tab 补全](doc/completion.md)。

@@ -5,7 +5,8 @@ S3 对象存储相关命令，用于把文件上传到 S3 兼容存储并输出�
 ## 配置
 
 默认读取 `~/.aythsr.config.yaml` 中的 `s3:` 段，也可以用 `--config <path>` 或环境变量
-`AYTHSR_CONFIG` 指定其他配置文件路径。
+`AYTHSR_CONFIG` 指定其他配置文件路径。可用 `ap config init` 生成带注释的配置模板，
+详见 [config 命令文档](../config/readme.md)。
 
 ```yaml
 s3:

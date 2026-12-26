@@ -60,6 +60,9 @@ src/ap/
 ├── commands/
 │   ├── __init__.py        # register_commands()：注册一级命令
 │   ├── info.py            # ap info
+│   ├── config/
+│   │   ├── __init__.py    # config_app 命令组，注册 init
+│   │   └── init.py        # ap config init（写入 CONFIG_TEMPLATE）
 │   └── s3/
 │       ├── __init__.py    # s3_app 命令组，注册 upload
 │       └── upload.py      # ap s3 upload
@@ -69,9 +72,10 @@ src/ap/
 tests/
 ├── test_cli.py            # 根应用：版本、help、补全选项、info
 ├── core/test_config.py
+├── commands/config/test_init.py
 ├── commands/s3/test_upload.py
 └── services/test_s3.py
-doc/                       # 命令文档（doc/s3/readme.md、doc/completion.md）
+doc/                       # 命令文档（doc/s3/readme.md、doc/config/readme.md、doc/completion.md）
 ```
 
 分层职责：`cli.py` 只负责组装根应用与全局选项；`commands/` 放 Typer 命令层（参数、输出、退出码）；
@@ -84,7 +88,7 @@ doc/                       # 命令文档（doc/s3/readme.md、doc/completion.md
   不要在 `cli.py` 里直接写命令实现，也不要在命令层直接创建 boto3 客户端（走 `services/`）。
 - **配置**：默认 `~/.aythsr.config.yaml`，可用 `--config/-c` 或 `AYTHSR_CONFIG` 覆盖。
   `s3` 段用 pydantic 严格校验（`extra="forbid"`），字段支持别名（见 `doc/s3/readme.md`）。
-  新增配置项时要同步更新 `core/config.py`、README/doc、测试。
+  新增配置项时要同步更新 `core/config.py`、`CONFIG_TEMPLATE`（`ap config init` 的模板必须仍能通过校验）、README/doc、测试。
 - **内容寻址**：`<hash>` 取文件内容 SHA-256 十六进制前 16 位（`services/s3.py` 的 `HASH_LENGTH`）；
   对象键 `<base_path>/<hash>/<file_name>`，公共链接 `<public_path>/<hash>/<file_name>`
   （文件名 URL 编码）+ `query_params`。

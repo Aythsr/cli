@@ -25,6 +25,25 @@ from pydantic import (
 DEFAULT_CONFIG_PATH = Path("~/.aythsr.config.yaml")
 CONFIG_PATH_ENV = "AYTHSR_CONFIG"
 
+# 由 `ap config init` 写入的初始模板；保持为可直接通过校验的合法 YAML。
+CONFIG_TEMPLATE = """# ap 配置文件（由 `ap config init` 生成）
+# 默认路径 ~/.aythsr.config.yaml，可用 --config/-c 或 AYTHSR_CONFIG 指定其他位置。
+
+s3:
+  endpoint: https://s3.example.com              # 必填，S3 兼容服务地址（http/https）
+  ak: your-access-key                           # 必填，Access Key
+  sk: your-secret-key                           # 必填，Secret Key
+  bucket: my-bucket                             # 必填，桶名
+  region: us-east-1                             # 可选，默认 us-east-1（Cloudflare R2 用 auto）
+  force_path_style: true                        # 可选，默认 true（MinIO 等自建服务通常需要）
+  base_path: uploads                            # 可选，对象在桶内的前缀，可为空
+  public_path: https://cdn.example.com/uploads  # 必填，公共访问前缀
+  # 可选：追加到导出链接上的自定义 GET 参数（去掉注释后生效）
+  # query_params:
+  #   token: abc
+  #   v: 1
+"""
+
 # Query-string characters that are safe to keep unescaped (e.g. image processing params).
 _QUERY_SAFE = "/,:@"
 
