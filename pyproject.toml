@@ -1,6 +1,6 @@
 [project]
 name = "aythsr-ap-cli"
-version = "0.1.0"
+version = "0.1.1"
 description = "Aythsr's personal CLI toolbox"
 readme = "README.md"
 authors = [
