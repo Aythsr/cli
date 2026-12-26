@@ -35,6 +35,7 @@ def test_help_lists_first_level_commands() -> None:
     assert "info" in output
     assert "s3" in output
     assert "config" in output
+    assert "path" in output
 
 
 def test_info() -> None:
