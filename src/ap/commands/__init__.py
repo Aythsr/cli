@@ -6,12 +6,14 @@ import typer
 
 from ap.commands.config import config_app
 from ap.commands.info import info
+from ap.commands.port import port_app
 from ap.commands.s3 import s3_app
 
 
 def register_commands(app: typer.Typer) -> None:
     """Attach all first-level commands to the root app."""
     app.command()(info)
+    app.add_typer(port_app, name="port")
     app.add_typer(s3_app, name="s3")
     app.add_typer(config_app, name="config")
 

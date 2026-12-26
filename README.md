@@ -21,7 +21,8 @@ uv tool install . --force
 ## 命令
 
 - `ap info`：输出版本、Python 与平台信息。
+- `ap port`：查询 TCP 和 UDP 端口和结束占用进程，详见 [doc/port/readme.md](doc/port/readme.md)。
 - `ap s3`：S3 对象存储相关功能（配置、上传等），详见 [doc/s3/readme.md](doc/s3/readme.md)。
-- `ap config`：配置文件管理，`config init` 可生成带注释的配置模板，详见 [doc/config/readme.md](doc/config/readme.md)。
+- `ap config`：配置文件管理，支持生成模板和编辑配置，详见 [doc/config/readme.md](doc/config/readme.md)。
 
 其他文档：[Shell Tab 补全](doc/completion.md)。
