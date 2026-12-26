@@ -261,3 +261,107 @@ def test_upload_reports_upload_error(
     assert result.exit_code == 1
     assert "上传失败" in result.output
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("terminal, disabled", [(True, False), (True, True), (False, False)])
+def test_progress_output(tmp_path, config_file, monkeypatch, terminal, disabled):
+    import sys
+    from threading import Barrier
+
+    from rich.console import Console
+
+    monkeypatch.setenv("TERM", "xterm")
+
+    local = tmp_path / "sample.bin"
+    local.write_bytes(b"abcd")
+    client = FakeClient()
+    second = tmp_path / "other.bin"
+    second.write_bytes(b"abcd")
+    barrier = Barrier(2, timeout=5)
+    received = []
+
+    def transfer(*args, **kwargs):
+        callback = kwargs.get("Callback")
+        received.append(callback is not None)
+        barrier.wait()
+        if callback:
+            callback(1)
+            callback(3)
+
+    def build(config):
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: terminal)
+        return client
+
+    monkeypatch.setattr(client, "upload_file", transfer)
+    monkeypatch.setattr(s3_service, "build_client", build)
+    monkeypatch.setattr(
+        sys.modules["ap.commands.s3.upload"], "err_console",
+        Console(stderr=True, force_terminal=True, force_interactive=True, width=100),
+    )
+    options = ["--no-progress"] if disabled else []
+    result = invoke_upload(config_file, *options, str(local), str(second))
+    assert result.exit_code == 0, result.exception
+    assert result.stdout.splitlines() == [
+        "上传完成 2 项",
+        f"1. sample.bin 上传成功，访问链接为：{public_url(b'abcd', 'sample.bin')}",
+        f"2. other.bin 上传成功，访问链接为：{public_url(b'abcd', 'other.bin')}",
+    ]
+    enabled = terminal and not disabled
+    assert received == [enabled, enabled]
+    assert ("1/2 sample.bin" in result.stderr) == enabled
+    assert ("2/2 other.bin" in result.stderr) == enabled
+
+
+def test_parallel_upload_preserves_input_order(tmp_path, config_file, monkeypatch):
+    from threading import Event
+
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    first.write_bytes(b"a")
+    second.write_bytes(b"b")
+    client = FakeClient()
+    finished = Event()
+    transfer = client.upload_file
+
+    def out_of_order(filename, *args, **kwargs):
+        if filename == str(first):
+            assert finished.wait(timeout=5)
+        transfer(filename, *args, **kwargs)
+        finished.set()
+
+    monkeypatch.setattr(client, "upload_file", out_of_order)
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+    result = invoke_upload(config_file, str(first), str(second))
+    assert result.exit_code == 0, result.exception
+    assert [call["filename"] for call in client.calls] == [str(second), str(first)]
+    assert result.stdout.index("first.txt") < result.stdout.index("second.txt")
+
+
+def test_serial_jobs(tmp_path, config_file, monkeypatch):
+    files = [tmp_path / f"{i}.txt" for i in range(3)]
+    for file in files:
+        file.touch()
+    client = FakeClient()
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+    result = invoke_upload(config_file, "-j", "1", *map(str, files))
+    assert result.exit_code == 0
+    assert [call["filename"] for call in client.calls] == list(map(str, files))
+    assert invoke_upload(config_file, "--jobs", "0", str(files[0])).exit_code == 2
+
+
+def test_parallel_duplicate_key(tmp_path, config_file, monkeypatch):
+    local = tmp_path / "same.txt"
+    local.write_bytes(b"same")
+    client = FakeClient()
+    transfer = client.upload_file
+
+    def store(filename, bucket, key, **kwargs):
+        transfer(filename, bucket, key, **kwargs)
+        client.existing.add(key)
+
+    monkeypatch.setattr(client, "upload_file", store)
+    monkeypatch.setattr(s3_service, "build_client", lambda config: client)
+    result = invoke_upload(config_file, "-j", "2", str(local), str(local))
+    assert result.exit_code == 0
+    assert len(client.calls) == 1
+    assert result.stdout.count("已存在，跳过上传") == 1

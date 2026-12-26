@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
+from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from ap.core.config import S3Config
@@ -77,6 +80,8 @@ def upload_file(
     client: Any | None = None,
     *,
     skip_existing: bool = True,
+    on_progress: Callable[[int], None] | None = None,
+    key_locks: dict[str, Lock] | None = None,
 ) -> UploadResult:
     """Upload one file to ``<base_path>/<hash>/<file_name>``.
 
@@ -92,11 +97,16 @@ def upload_file(
     if client is None:
         client = build_client(config)
 
-    if skip_existing and object_exists(client, config.bucket, key):
-        return UploadResult(
-            path=path, content_hash=content_hash, key=key, url=url, skipped=True
-        )
+    # 同一批次中相同对象的检查与上传需要串行，避免同时判定为不存在。
+    with key_locks.setdefault(key, Lock()) if key_locks is not None else nullcontext():
+        if skip_existing and object_exists(client, config.bucket, key):
+            return UploadResult(
+                path=path, content_hash=content_hash, key=key, url=url, skipped=True
+            )
 
-    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    client.upload_file(str(path), config.bucket, key, ExtraArgs={"ContentType": content_type})
-    return UploadResult(path=path, content_hash=content_hash, key=key, url=url)
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        options: dict[str, Any] = {"ExtraArgs": {"ContentType": content_type}}
+        if on_progress is not None:
+            options["Callback"] = on_progress
+        client.upload_file(str(path), config.bucket, key, **options)
+        return UploadResult(path=path, content_hash=content_hash, key=key, url=url)

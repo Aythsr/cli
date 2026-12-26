@@ -212,3 +212,20 @@ def test_upload_file_propagates_unexpected_head_error(tmp_path: Path) -> None:
         upload_file(make_config(), path, client=client)
 
     assert client.calls == []
+
+
+def test_progress_callback_only_for_transfers(tmp_path, monkeypatch):
+    path = tmp_path / "file.bin"
+    path.write_bytes(b"abcd")
+    client = FakeClient(existing={f"uploads/{file_hash(path)}/file.bin"})
+    chunks = []
+
+    def transfer(*args, **kwargs):
+        kwargs["Callback"](1)
+        kwargs["Callback"](3)
+
+    monkeypatch.setattr(client, "upload_file", transfer)
+    upload_file(make_config(), path, client=client, on_progress=chunks.append)
+    assert chunks == []
+    upload_file(make_config(), path, client=client, skip_existing=False, on_progress=chunks.append)
+    assert chunks == [1, 3]
