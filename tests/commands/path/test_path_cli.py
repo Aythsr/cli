@@ -22,10 +22,12 @@ def test_list_and_check(tmp_path, monkeypatch):
     result = runner.invoke(app, ["path", "check"])
     assert result.exit_code == 0
     assert "demo" in result.output and "相对路径" in result.output
-    result = runner.invoke(app, ["path", "which", "demo"], env={"COLUMNS": "200"})
+    result = runner.invoke(app, ["path", "which", "demo"])
     assert result.exit_code == 0
-    assert result.output.index("first/demo") < result.output.index("second/demo")
-    assert "优先使用" in result.output and "被覆盖" in result.output
+    output = result.output
+    paths = "".join(line.split("│")[1].strip() for line in output.splitlines() if "│" in line)
+    assert paths.index("first/demo") < paths.index("second/demo")
+    assert output.index("优先使用") < output.index("被覆盖")
 
 
 @pytest.mark.parametrize(("name", "code"), [("missing", 1), ("./cmd", 2), ("", 2)])
